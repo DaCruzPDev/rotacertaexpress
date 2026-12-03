@@ -1,0 +1,1025 @@
+// CN AI Developers - Prisma Schema
+// Plataforma central de gerenciamento, comercialização e administração de softwares
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum UserRole {
+  MASTER
+  ADMIN
+  SUPPORT
+  DEVELOPER
+  FINANCE
+  CLIENT
+  PROJECT_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+  PROSPECT
+}
+
+enum ProjectType {
+  SAAS
+  WEBSITE
+  MOBILE_APP
+  WEB_SYSTEM
+  CUSTOM_SYSTEM
+}
+
+enum ProjectCategory {
+  ERP
+  CRM
+  ECOMMERCE
+  SAAS_PLATFORM
+  INSTITUTIONAL_WEBSITE
+  LANDING_PAGE
+  MOBILE_APPLICATION
+  INTERNAL_TOOL
+  MARKETPLACE
+  DASHBOARD
+  API_SERVICE
+  OTHER
+}
+
+enum ProjectStatus {
+  IN_DEVELOPMENT
+  IN_TESTING
+  AVAILABLE_FOR_SALE
+  SOLD
+  ACTIVE
+  IN_MAINTENANCE
+  SUSPENDED
+  CANCELLED
+  ARCHIVED
+}
+
+enum ProductType {
+  SAAS
+  MOBILE_APP
+  WEBSITE
+  WEB_SYSTEM
+  CUSTOM_PLATFORM
+  MANAGEMENT_SYSTEM
+  OTHER
+}
+
+enum PricingModel {
+  FREE
+  ONE_TIME
+  RECURRING
+}
+
+enum PlanPeriod {
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUAL
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+  TRIAL
+  EXPIRED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  CONFIRMED
+  FAILED
+  REFUNDED
+  CHARGEBACK
+}
+
+enum PaymentMethod {
+  PIX
+  CREDIT_CARD
+  BOLETO
+  BANK_TRANSFER
+}
+
+enum TicketCategory {
+  BUG
+  IMPROVEMENT
+  CHANGE_REQUEST
+  INFO_UPDATE
+  IMAGE_UPDATE
+  TEXT_UPDATE
+  NEW_FEATURE
+  TECH_SUPPORT
+  MAINTENANCE
+  OTHER
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TicketStatus {
+  NEW_REQUEST
+  AWAITING_ANALYSIS
+  IN_ANALYSIS
+  APPROVED
+  AWAITING_QUOTE
+  AWAITING_CLIENT_APPROVAL
+  IN_DEVELOPMENT
+  IN_TESTING
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum BugSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum BugStatus {
+  OPEN
+  IN_PROGRESS
+  IN_TESTING
+  RESOLVED
+  CLOSED
+  REOPENED
+}
+
+enum NotificationType {
+  NEW_PURCHASE
+  PAYMENT_CONFIRMED
+  PAYMENT_FAILED
+  SUBSCRIPTION_DUE_SOON
+  PAYMENT_OVERDUE
+  CLIENT_DELINQUENT
+  SYSTEM_SUSPENDED
+  NEW_TICKET
+  CRITICAL_BUG
+  QUOTE_AWAITING_APPROVAL
+  INTEGRATION_FAILURE
+  WEBHOOK_FAILURE
+  PROVISIONING_ISSUE
+}
+
+enum WebhookEventType {
+  PAYMENT_CREATED
+  PAYMENT_CONFIRMED
+  PAYMENT_FAILED
+  SUBSCRIPTION_CREATED
+  SUBSCRIPTION_CANCELLED
+  SUBSCRIPTION_SUSPENDED
+  SUBSCRIPTION_REACTIVATED
+  CHARGEBACK
+  REFUND
+}
+
+enum IntegrationStatus {
+  PENDING
+  CONNECTED
+  ERROR
+  DISCONNECTED
+  DEPRECATED
+}
+
+enum ProvisioningAction {
+  PROVISION
+  ACTIVATE
+  SUSPEND
+  REACTIVATE
+  UPDATE_PLAN
+  REVOKE
+}
+
+enum ProvisioningStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  ROLLED_BACK
+}
+
+// ============================================
+// CORE TABLES - USERS & AUTH
+// ============================================
+
+model User {
+  id              BigInt      @id @default(autoincrement())
+  externalId      String?     @unique @map("external_id") // Auth provider ID
+  role            UserRole    @default(CLIENT)
+  status          UserStatus  @default(ACTIVE)
+  name            String      @db.VarChar(255)
+  email           String      @unique @db.VarChar(255)
+  passwordHash    String?     @map("password_hash")
+  avatarUrl       String?     @map("avatar_url")
+  phone           String?     @db.VarChar(20)
+  whatsapp        String?     @db.VarChar(20)
+  lastLoginAt     DateTime?   @map("last_login_at")
+  emailVerifiedAt DateTime?   @map("email_verified_at")
+  twoFactorEnabled Boolean    @default(false) @map("two_factor_enabled")
+  twoFactorSecret String?     @map("two_factor_secret")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  deletedAt       DateTime?   @map("deleted_at")
+
+  // Relations
+  client          Client?
+  adminProjects   Project[]   @relation("ProjectAdmin")
+  assignedTickets SupportTicket[] @relation("AssignedTickets")
+  createdTickets  SupportTicket[] @relation("CreatedTickets")
+  bugReports      BugReport[] @relation("ReportedBugs")
+  assignedBugs    BugReport[] @relation("AssignedBugs")
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+  apiKeys         ApiKey[]
+  sessions        Session[]
+  accounts        Account[]
+
+  @@map("users")
+  @@index([email])
+  @@index([role])
+  @@index([status])
+}
+
+model Account {
+  id                BigInt  @id @default(autoincrement())
+  userId            BigInt  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refreshToken      String? @map("refresh_token")
+  accessToken       String? @map("access_token")
+  expiresAt         Int?    @map("expires_at")
+  tokenType         String? @map("token_type")
+  scope             String?
+  idToken           String? @map("id_token")
+  sessionState      String? @map("session_state")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           BigInt   @id @default(autoincrement())
+  sessionToken String   @unique @map("session_token")
+  userId       BigInt   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ============================================
+// CLIENTS (CRM)
+// ============================================
+
+model Client {
+  id             BigInt       @id @default(autoincrement())
+  userId         BigInt       @unique @map("user_id")
+  cpfCnpj        String       @unique @db.VarChar(18) @map("cpf_cnpj")
+  name           String       @db.VarChar(255)
+  email          String       @db.VarChar(255)
+  phone          String?      @db.VarChar(20)
+  whatsapp       String?      @db.VarChar(20)
+  company        String?      @db.VarChar(255)
+  address        String?
+  city           String?      @db.VarChar(100)
+  state          String?      @db.VarChar(2)
+  zipCode        String?      @db.VarChar(10) @map("zip_code")
+  origin         String?      @db.VarChar(100)
+  notes          String?
+  status         ClientStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  deletedAt      DateTime?    @map("deleted_at")
+
+  // Relations
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects       Project[]
+  subscriptions  Subscription[]
+  orders         Order[]
+  tickets        SupportTicket[]
+  bugReports     BugReport[]
+  changeRequests ChangeRequest[]
+  notifications  Notification[]
+
+  @@map("clients")
+  @@index([email])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================
+// PROJECTS
+// ============================================
+
+model Project {
+  id                   BigInt        @id @default(autoincrement())
+  clientId             BigInt        @map("client_id")
+  adminId              BigInt?       @map("admin_id")
+  name                 String        @db.VarChar(255)
+  commercialName       String?       @map("commercial_name") @db.VarChar(255)
+  description          String?
+  category             ProjectCategory
+  type                 ProjectType
+  logoUrl              String?       @map("logo_url")
+  urlAccess            String?       @map("url_access")
+  urlAdmin             String?       @map("url_admin")
+  marketingDate        DateTime?     @map("marketing_date")
+  status               ProjectStatus @default(IN_DEVELOPMENT)
+  planId               BigInt?       @map("plan_id")
+  deploymentFee        Decimal       @default(0) @map("deployment_fee") @db.Decimal(12, 2)
+  monthlyFee           Decimal       @default(0) @map("monthly_fee") @db.Decimal(12, 2)
+  dueDate              DateTime?     @map("due_date")
+  internalNotes        String?       @map("internal_notes")
+  technicalDocs        String?       @map("technical_docs")
+  hostingEnv           String?       @map("hosting_env")
+  integrationStatus    IntegrationStatus @default(PENDING) @map("integration_status")
+  automationStatus     String?       @map("automation_status")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+  deletedAt            DateTime?     @map("deleted_at")
+
+  // Relations
+  client               Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  admin                User?         @relation("ProjectAdmin", fields: [adminId], references: [id], onDelete: SetNull)
+  plan                 Plan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
+  integration          ProjectIntegration?
+  subscriptions        Subscription[]
+  tickets              SupportTicket[]
+  bugReports           BugReport[]
+  changeRequests       ChangeRequest[]
+
+  @@map("projects")
+  @@index([clientId])
+  @@index([status])
+  @@index([type])
+}
+
+model ProjectIntegration {
+  id                    BigInt   @id @default(autoincrement())
+  projectId             BigInt   @unique @map("project_id")
+  apiUrl                String?  @map("api_url")
+  adminUrl              String?  @map("admin_url")
+  integrationKey        String?  @map("integration_key")
+  projectIdentifier     String?  @map("project_identifier")
+  authMethod            String?  @map("auth_method")
+  status                IntegrationStatus @default(PENDING)
+  lastSyncAt            DateTime? @map("last_sync_at")
+  integrationVersion    String?  @map("integration_version")
+  config                Json?
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_integrations")
+}
+
+// ============================================
+// PRODUCTS & STORE
+// ============================================
+
+model Product {
+  id              BigInt      @id @default(autoincrement())
+  category        ProductType
+  name            String      @db.VarChar(255)
+  slug            String      @unique @db.VarChar(255)
+  description     String?
+  shortDescription String?    @map("short_description") @db.VarChar(500)
+  features        Json?
+  gallery         Json?
+  demoUrl         String?     @map("demo_url")
+  pricingModel    PricingModel @default(RECURRING) @map("pricing_model")
+  sortOrder       Int         @default(0) @map("sort_order")
+  published       Boolean     @default(false)
+  metaTitle       String?     @map("meta_title")
+  metaDescription String?     @map("meta_description")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  deletedAt       DateTime?   @map("deleted_at")
+
+  // Relations
+  plans           Plan[]
+  orders          OrderItem[]
+
+  @@map("products")
+  @@index([slug])
+  @@index([category])
+  @@index([published])
+}
+
+model ProductImage {
+  id        BigInt   @id @default(autoincrement())
+  productId BigInt   @map("product_id")
+  url       String
+  alt       String?
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_images")
+}
+
+// ============================================
+// PLANS & SUBSCRIPTIONS
+// ============================================
+
+model Plan {
+  id                BigInt      @id @default(autoincrement())
+  productId         BigInt      @map("product_id")
+  name              String      @db.VarChar(100)
+  description       String?
+  price             Decimal     @db.Decimal(12, 2)
+  period            PlanPeriod  @default(MONTHLY)
+  setupFee          Decimal     @default(0) @map("setup_fee") @db.Decimal(12, 2)
+  userLimit         Int?        @map("user_limit")
+  trialDays         Int         @default(0) @map("trial_days")
+  toleranceDays     Int         @default(3) @map("tolerance_days")
+  features          Json?       // Recursos incluídos
+  blockedFeatures   Json?       @map("blocked_features") // Recursos bloqueados
+  isActive          Boolean     @default(true) @map("is_active")
+  sortOrder         Int         @default(0) @map("sort_order")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  product           Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  subscriptions     Subscription[]
+  projects          Project[]
+
+  @@map("plans")
+  @@index([productId])
+  @@index([isActive])
+}
+
+model Subscription {
+  id                    BigInt             @id @default(autoincrement())
+  orderId               BigInt?            @map("order_id")
+  clientId              BigInt             @map("client_id")
+  projectId             BigInt?            @map("project_id")
+  planId                BigInt             @map("plan_id")
+  status                SubscriptionStatus @default(PENDING)
+  currentPeriodStart    DateTime           @map("current_period_start")
+  currentPeriodEnd      DateTime           @map("current_period_end")
+  trialEnd              DateTime?          @map("trial_end")
+  billingCycle          Int                @default(1) @map("billing_cycle")
+  suspendedAt           DateTime?          @map("suspended_at")
+  suspendedReason       String?            @map("suspended_reason")
+  cancelledAt           DateTime?          @map("cancelled_at")
+  cancellationReason    String?            @map("cancellation_reason")
+  autoRenew             Boolean            @default(true) @map("auto_renew")
+  paymentMethodId       String?            @map("payment_method_id")
+  externalSubscriptionId String?           @map("external_subscription_id")
+  metadata              Json?
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+  deletedAt             DateTime?          @map("deleted_at")
+
+  // Relations
+  order                 Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  client                Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project               Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  plan                  Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  history               SubscriptionHistory[]
+  invoices              Invoice[]
+
+  @@map("subscriptions")
+  @@index([clientId])
+  @@index([projectId])
+  @@index([status])
+  @@index([currentPeriodEnd])
+}
+
+model SubscriptionHistory {
+  id            BigInt   @id @default(autoincrement())
+  subscriptionId BigInt  @map("subscription_id")
+  action        String   // upgrade, downgrade, suspend, reactivate, cancel, renew
+  fromPlanId    BigInt?  @map("from_plan_id")
+  toPlanId      BigInt?  @map("to_plan_id")
+  fromStatus    String?  @map("from_status")
+  toStatus      String?  @map("to_status")
+  reason        String?
+  metadata      Json?
+  performedBy   BigInt?  @map("performed_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@map("subscription_history")
+  @@index([subscriptionId])
+}
+
+// ============================================
+// ORDERS & PAYMENTS
+// ============================================
+
+model Order {
+  id                 BigInt       @id @default(autoincrement())
+  externalId         String?      @unique @map("external_id") // PagBank order ID
+  clientId           BigInt?      @map("client_id")
+  customerName       String       @map("customer_name") @db.VarChar(255)
+  customerEmail      String       @map("customer_email") @db.VarChar(255)
+  customerPhone      String?      @map("customer_phone") @db.VarChar(20)
+  customerDocument   String?      @map("customer_document") @db.VarChar(18)
+  status             OrderStatus  @default(PENDING)
+  totalAmount        Decimal      @map("total_amount") @db.Decimal(12, 2)
+  currency           String       @default("BRL") @db.VarChar(3)
+  items              Json         // Snapshot dos itens
+  metadata           Json?
+  paidAt             DateTime?    @map("paid_at")
+  cancelledAt        DateTime?    @map("cancelled_at")
+  cancellationReason String?      @map("cancellation_reason")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  client             Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  items              OrderItem[]
+  payments           Payment[]
+  subscription       Subscription?
+
+  @@map("orders")
+  @@index([clientId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id          BigInt   @id @default(autoincrement())
+  orderId     BigInt   @map("order_id")
+  productId   BigInt?  @map("product_id")
+  planId      BigInt?  @map("plan_id")
+  name        String   @db.VarChar(255)
+  description String?
+  quantity    Int      @default(1)
+  unitPrice   Decimal  @map("unit_price") @db.Decimal(12, 2)
+  totalPrice  Decimal  @map("total_price") @db.Decimal(12, 2)
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  plan    Plan?   @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@map("order_items")
+  @@index([orderId])
+}
+
+model Payment {
+  id                    BigInt          @id @default(autoincrement())
+  orderId               BigInt          @map("order_id")
+  subscriptionId        BigInt?         @map("subscription_id")
+  externalTransactionId String?         @unique @map("external_transaction_id") // PagBank transaction ID
+  method                PaymentMethod
+  status                PaymentStatus   @default(PENDING)
+  amount                Decimal         @db.Decimal(12, 2)
+  fee                   Decimal         @default(0) @db.Decimal(12, 2)
+  netAmount             Decimal         @map("net_amount") @db.Decimal(12, 2)
+  currency              String          @default("BRL") @db.VarChar(3)
+  paidAt                DateTime?       @map("paid_at")
+  failedAt              DateTime?       @map("failed_at")
+  failureReason         String?         @map("failure_reason")
+  refundedAt            DateTime?       @map("refunded_at")
+  refundReason          String?         @map("refund_reason")
+  metadata              Json?
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  // Relations
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  webhookEvents PaymentWebhookEvent[]
+
+  @@map("payments")
+  @@index([orderId])
+  @@index([subscriptionId])
+  @@index([status])
+  @@index([externalTransactionId])
+}
+
+model Invoice {
+  id               BigInt   @id @default(autoincrement())
+  subscriptionId   BigInt   @map("subscription_id")
+  number           String   @unique
+  amount           Decimal  @db.Decimal(12, 2)
+  status           PaymentStatus @default(PENDING)
+  dueDate          DateTime @map("due_date")
+  paidAt           DateTime? @map("paid_at")
+  url              String?
+  pdfUrl           String?  @map("pdf_url")
+  metadata         Json?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@map("invoices")
+  @@index([subscriptionId])
+  @@index([dueDate])
+  @@index([status])
+}
+
+// ============================================
+// PAGBANK WEBHOOKS
+// ============================================
+
+model PaymentWebhookEvent {
+  id                BigInt           @id @default(autoincrement())
+  externalEventId   String           @unique @map("external_event_id")
+  paymentId         BigInt?          @map("payment_id")
+  orderId           BigInt?          @map("order_id")
+  subscriptionId    BigInt?          @map("subscription_id")
+  eventType         WebhookEventType @map("event_type")
+  payload           Json
+  processed         Boolean          @default(false)
+  processedAt       DateTime?        @map("processed_at")
+  failureReason     String?          @map("failure_reason")
+  retryCount        Int              @default(0) @map("retry_count")
+  lastRetryAt       DateTime?        @map("last_retry_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@map("payment_webhook_events")
+  @@index([externalEventId])
+  @@index([processed])
+  @@index([eventType])
+}
+
+// ============================================
+// SUPPORT & TICKETS
+// ============================================
+
+model SupportTicket {
+  id              BigInt        @id @default(autoincrement())
+  clientId        BigInt        @map("client_id")
+  projectId       BigInt?       @map("project_id")
+  assignedToId    BigInt?       @map("assigned_to_id")
+  createdById     BigInt        @map("created_by_id")
+  category        TicketCategory
+  title           String        @db.VarChar(255)
+  description     String
+  priority        TicketPriority @default(MEDIUM)
+  status          TicketStatus  @default(NEW_REQUEST)
+  estimatedHours  Decimal?      @map("estimated_hours") @db.Decimal(5, 2)
+  quotedPrice     Decimal?      @map("quoted_price") @db.Decimal(12, 2)
+  quoteApprovedAt DateTime?     @map("quote_approved_at")
+  quoteApprovedBy BigInt?       @map("quote_approved_by")
+  resolvedAt      DateTime?     @map("resolved_at")
+  resolvedBy      BigInt?       @map("resolved_by")
+  resolution      String?
+  metadata        Json?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  deletedAt       DateTime?     @map("deleted_at")
+
+  // Relations
+  client          Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project         Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  assignedTo      User?         @relation("AssignedTickets", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy       User          @relation("CreatedTickets", fields: [createdById], references: [id], onDelete: Restrict)
+  messages        TicketMessage[]
+  attachments     TicketAttachment[]
+  changeRequests  ChangeRequest[]
+  bugs            BugReport[]
+
+  @@map("support_tickets")
+  @@index([clientId])
+  @@index([projectId])
+  @@index([status])
+  @@index([category])
+  @@index([priority])
+  @@index([assignedToId])
+  @@index([createdAt])
+}
+
+model TicketMessage {
+  id          BigInt   @id @default(autoincrement())
+  ticketId    BigInt   @map("ticket_id")
+  userId      BigInt   @map("user_id")
+  message     String
+  isInternal  Boolean  @default(false) @map("is_internal")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user   User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("ticket_messages")
+  @@index([ticketId])
+  @@index([createdAt])
+}
+
+model TicketAttachment {
+  id          BigInt   @id @default(autoincrement())
+  ticketId    BigInt   @map("ticket_id")
+  messageId   BigInt?  @map("message_id")
+  fileName    String   @map("file_name")
+  fileUrl     String   @map("file_url")
+  fileSize    BigInt   @map("file_size")
+  mimeType    String   @map("mime_type")
+  uploadedBy  BigInt   @map("uploaded_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message TicketMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@map("ticket_attachments")
+  @@index([ticketId])
+}
+
+// ============================================
+// BUG REPORTS
+// ============================================
+
+model BugReport {
+  id              BigInt       @id @default(autoincrement())
+  clientId        BigInt       @map("client_id")
+  projectId       BigInt?      @map("project_id")
+  ticketId        BigInt?      @map("ticket_id")
+  assignedToId    BigInt?      @map("assigned_to_id")
+  reportedById    BigInt       @map("reported_by_id")
+  title           String       @db.VarChar(255)
+  description     String
+  stepsToReproduce String?     @map("steps_to_reproduce")
+  expectedBehavior String?     @map("expected_behavior")
+  actualBehavior  String?      @map("actual_behavior")
+  severity        BugSeverity  @default(MEDIUM)
+  status          BugStatus    @default(OPEN)
+  priority        TicketPriority @default(MEDIUM)
+  environment     String?      // browser, os, version
+  evidence        Json?        // screenshots, videos, logs
+  fixDescription  String?      @map("fix_description")
+  fixVersion      String?      @map("fix_version")
+  resolvedAt      DateTime?    @map("resolved_at")
+  resolvedBy      BigInt?      @map("resolved_by")
+  metadata        Json?
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+  deletedAt       DateTime?    @map("deleted_at")
+
+  // Relations
+  client          Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project         Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  ticket          SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  assignedTo      User?        @relation("AssignedBugs", fields: [assignedToId], references: [id], onDelete: SetNull)
+  reportedBy      User         @relation("ReportedBugs", fields: [reportedById], references: [id], onDelete: Restrict)
+
+  @@map("bug_reports")
+  @@index([clientId])
+  @@index([projectId])
+  @@index([status])
+  @@index([severity])
+  @@index([assignedToId])
+}
+
+// ============================================
+// CHANGE REQUESTS & QUOTES
+// ============================================
+
+model ChangeRequest {
+  id              BigInt       @id @default(autoincrement())
+  clientId        BigInt       @map("client_id")
+  projectId       BigInt?      @map("project_id")
+  ticketId        BigInt?      @map("ticket_id")
+  title           String       @db.VarChar(255)
+  description     String
+  type            String       // feature, modification, integration, other
+  estimatedHours  Decimal?     @map("estimated_hours") @db.Decimal(5, 2)
+  quotedPrice     Decimal?     @map("quoted_price") @db.Decimal(12, 2)
+  includesInPlan  Boolean      @default(false) @map("includes_in_plan")
+  status          String       @default("pending_analysis") // pending_analysis, quoted, approved, rejected, in_progress, completed
+  approvedAt      DateTime?    @map("approved_at")
+  approvedBy      BigInt?      @map("approved_by")
+  clientApprovedAt DateTime?   @map("client_approved_at")
+  startedAt       DateTime?    @map("started_at")
+  completedAt     DateTime?    @map("completed_at")
+  metadata        Json?
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+  deletedAt       DateTime?    @map("deleted_at")
+
+  // Relations
+  client          Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project         Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  ticket          SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  quotes          ChangeQuote[]
+
+  @@map("change_requests")
+  @@index([clientId])
+  @@index([projectId])
+  @@index([status])
+}
+
+model ChangeQuote {
+  id              BigInt   @id @default(autoincrement())
+  changeRequestId BigInt   @map("change_request_id")
+  description     String
+  amount          Decimal  @db.Decimal(12, 2)
+  estimatedDays   Int      @map("estimated_days")
+  validUntil      DateTime @map("valid_until")
+  status          String   @default("sent") // sent, approved, rejected, expired
+  approvedAt      DateTime? @map("approved_at")
+  paymentOrderId  BigInt?   @map("payment_order_id")
+  metadata        Json?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  changeRequest ChangeRequest @relation(fields: [changeRequestId], references: [id], onDelete: Cascade)
+
+  @@map("change_quotes")
+  @@index([changeRequestId])
+  @@index([status])
+}
+
+// ============================================
+// NOTIFICATIONS
+// ============================================
+
+model Notification {
+  id          BigInt           @id @default(autoincrement())
+  userId      BigInt?          @map("user_id")
+  clientId    BigInt?          @map("client_id")
+  type        NotificationType
+  title       String           @db.VarChar(255)
+  message     String
+  link        String?
+  read        Boolean          @default(false)
+  readAt      DateTime?        @map("read_at")
+  metadata    Json?
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+  @@index([userId])
+  @@index([clientId])
+  @@index([type])
+  @@index([read])
+  @@index([createdAt])
+}
+
+// ============================================
+// AUDIT & SECURITY
+// ============================================
+
+model AuditLog {
+  id            BigInt   @id @default(autoincrement())
+  userId        BigInt?  @map("user_id")
+  action        String
+  entityType    String   @map("entity_type")
+  entityId      String   @map("entity_id")
+  oldValues     Json?    @map("old_values")
+  newValues     Json?    @map("new_values")
+  ipAddress     String?  @map("ip_address")
+  userAgent     String?  @map("user_agent")
+  metadata      Json?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("audit_logs")
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model ApiKey {
+  id          BigInt   @id @default(autoincrement())
+  userId      BigInt   @map("user_id")
+  name        String   @db.VarChar(100)
+  keyHash     String   @unique @map("key_hash")
+  keyPrefix   String   @map("key_prefix")
+  permissions Json?
+  expiresAt   DateTime? @map("expires_at")
+  lastUsedAt  DateTime? @map("last_used_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("api_keys")
+  @@index([userId])
+  @@index([keyHash])
+}
+
+// ============================================
+// PROVISIONING & INTEGRATIONS
+// ============================================
+
+model ProvisioningJob {
+  id            BigInt             @id @default(autoincrement())
+  subscriptionId BigInt            @map("subscription_id")
+  projectId     BigInt             @map("project_id")
+  action        ProvisioningAction
+  status        ProvisioningStatus @default(PENDING)
+  payload       Json?
+  response      Json?
+  error         String?
+  retryCount    Int                @default(0) @map("retry_count")
+  maxRetries    Int                @default(3) @map("max_retries")
+  startedAt     DateTime?          @map("started_at")
+  completedAt   DateTime?          @map("completed_at")
+  scheduledFor  DateTime?          @map("scheduled_for")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("provisioning_jobs")
+  @@index([subscriptionId])
+  @@index([status])
+  @@index([action])
+  @@index([scheduledFor])
+}
+
+// ============================================
+// SYSTEM SETTINGS
+// ============================================
+
+model SystemSetting {
+  id          BigInt   @id @default(autoincrement())
+  key         String   @unique
+  value       Json
+  description String?
+  category    String   @default("general")
+  isPublic    Boolean  @default(false) @map("is_public")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+  @@index([category])
+}
+
+model EmailLog {
+  id          BigInt   @id @default(autoincrement())
+  to          String
+  subject     String
+  template    String?
+  status      String   @default("pending") // pending, sent, failed
+  error       String?
+  metadata    Json?
+  sentAt      DateTime? @map("sent_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("email_logs")
+  @@index([to])
+  @@index([status])
+  @@index([createdAt])
+}

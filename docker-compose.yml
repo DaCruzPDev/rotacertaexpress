@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: cn-ai-db
+    environment:
+      POSTGRES_USER: cn_ai
+      POSTGRES_PASSWORD: cn_ai_password
+      POSTGRES_DB: cn_ai_developers
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cn_ai -d cn_ai_developers"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: cn-ai-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cn-ai-app
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://cn_ai:cn_ai_password@postgres:5432/cn_ai_developers
+      REDIS_URL: redis://redis:6379
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: your-super-secret-key-change-in-production-min-32-chars
+      PAGBANK_API_KEY: ${PAGBANK_API_KEY}
+      PAGBANK_API_SECRET: ${PAGBANK_API_SECRET}
+      PAGBANK_WEBHOOK_SECRET: ${PAGBANK_WEBHOOK_SECRET}
+      PAGBANK_ENVIRONMENT: sandbox
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+
+volumes:
+  postgres_data:
+  redis_data:
